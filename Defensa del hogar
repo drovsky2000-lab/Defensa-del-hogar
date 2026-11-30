@@ -1,0 +1,1220 @@
+(LocalScript)
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local oldGui = playerGui:FindFirstChild("CaraxisBloodWyrmGui")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local function createInst(className, props, parent)
+	local inst = Instance.new(className)
+	for prop, val in pairs(props or {}) do
+		inst[prop] = val
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+-- ScreenGui con DisplayOrder alto (sobre UIs estándar del juego; CoreGui/pausa sigue protegido por Roblox)
+local screenGui = createInst("ScreenGui", {
+	Name = "CaraxisBloodWyrmGui",
+	DisplayOrder = 1000,
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
+
+local busEvent = createInst("BindableEvent", {
+	Name = "CaraxisBusEvent",
+}, screenGui)
+
+local state = {
+	BoxEsp = false,
+	SnapLines = false,
+	TeamCheck = true,
+	FovAim = false,
+	FovRadius = 150,
+	AimTarget = "Chest", -- "Chest" o "Head"
+}
+
+local function attachDrag(handle, target, onCleanClick)
+	local activeInput = nil
+	local dragging = false
+	local moved = false
+	local startPt = Vector2.zero
+	local startPos = target.Position
+	local threshold = 6
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if activeInput then return end
+			activeInput = input
+			dragging = true
+			moved = false
+			startPt = Vector2.new(input.Position.X, input.Position.Y)
+			startPos = target.Position
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging or input ~= activeInput then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local now = Vector2.new(input.Position.X, input.Position.Y)
+			local delta = now - startPt
+			if delta.Magnitude >= threshold then
+				moved = true
+			end
+
+			target.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input == activeInput then
+			local cleanTap = dragging and not moved
+			dragging = false
+			activeInput = nil
+			if cleanTap and onCleanClick then
+				onCleanClick()
+			end
+		end
+	end)
+end
+
+-- Ventana Principal CARAXIS
+local WINDOW_SIZE = UDim2.fromOffset(374, 404)
+
+local windowFrame = createInst("Frame", {
+	Name = "CaraxisMainWindow",
+	Size = WINDOW_SIZE,
+	Position = UDim2.new(0.5, -187, 0.5, -202),
+	BackgroundColor3 = Color3.fromRGB(13, 12, 16),
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	Active = true,
+}, screenGui)
+
+createInst("UICorner", { CornerRadius = UDim.new(0, 16) }, windowFrame)
+
+createInst("UIStroke", {
+	Color = Color3.fromRGB(168, 36, 54),
+	Thickness = 1.4,
+	Transparency = 0.18,
+}, windowFrame)
+
+createInst("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(36, 14, 20)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(16, 15, 21)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 10, 14)),
+	}),
+	Rotation = 135,
+}, windowFrame)
+
+-- Franja lateral izquierda en rojo carmesí
+local crimsonRail = createInst("Frame", {
+	Name = "CrimsonRail",
+	Size = UDim2.new(0, 4, 1, -24),
+	Position = UDim2.fromOffset(8, 12),
+	BackgroundColor3 = Color3.fromRGB(215, 38, 62),
+	BorderSizePixel = 0,
+}, windowFrame)
+createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, crimsonRail)
+createInst("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(245, 58, 82)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(175, 22, 42)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(92, 12, 24)),
+	}),
+	Rotation = 90,
+}, crimsonRail)
+
+-- Barra Superior con estética roja
+local header = createInst("Frame", {
+	Name = "Header",
+	Size = UDim2.new(1, 0, 0, 56),
+	BackgroundColor3 = Color3.fromRGB(26, 13, 18),
+	BorderSizePixel = 0,
+	Active = true,
+}, windowFrame)
+createInst("UICorner", { CornerRadius = UDim.new(0, 16) }, header)
+createInst("Frame", {
+	Size = UDim2.new(1, 0, 0, 16),
+	Position = UDim2.new(0, 0, 1, -16),
+	BackgroundColor3 = Color3.fromRGB(26, 13, 18),
+	BorderSizePixel = 0,
+}, header)
+
+createInst("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(58, 16, 26)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 13, 18)),
+	}),
+	Rotation = 90,
+}, header)
+
+-- Línea luminosa roja bajo el header
+local headerRule = createInst("Frame", {
+	Size = UDim2.new(1, -28, 0, 2),
+	Position = UDim2.fromOffset(14, 54),
+	BackgroundColor3 = Color3.fromRGB(232, 46, 72),
+	BorderSizePixel = 0,
+}, header)
+createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, headerRule)
+
+local wyrmBadge = createInst("Frame", {
+	Size = UDim2.fromOffset(10, 10),
+	Position = UDim2.fromOffset(20, 19),
+	BackgroundColor3 = Color3.fromRGB(242, 54, 80),
+	BorderSizePixel = 0,
+}, header)
+createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, wyrmBadge)
+
+createInst("TextLabel", {
+	Size = UDim2.new(0.68, 0, 0, 20),
+	Position = UDim2.fromOffset(36, 9),
+	BackgroundTransparency = 1,
+	Text = "CARAXIS",
+	TextColor3 = Color3.fromRGB(255, 246, 248),
+	TextSize = 16,
+	Font = Enum.Font.GothamBlack,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+createInst("TextLabel", {
+	Size = UDim2.new(0.68, 0, 0, 14),
+	Position = UDim2.fromOffset(36, 29),
+	BackgroundTransparency = 1,
+	Text = "by caraxesmods  •  blood wyrm",
+	TextColor3 = Color3.fromRGB(218, 132, 146),
+	TextSize = 11,
+	Font = Enum.Font.GothamMedium,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+-- Botones "-" y "X" en esquina superior derecha
+local topRightBtns = createInst("Frame", {
+	Name = "TopRightBtns",
+	Size = UDim2.fromOffset(78, 30),
+	Position = UDim2.new(1, -90, 0.5, -15),
+	BackgroundTransparency = 1,
+}, header)
+
+local minBtn = createInst("TextButton", {
+	Name = "MinBtn",
+	Size = UDim2.fromOffset(34, 30),
+	Position = UDim2.fromOffset(0, 0),
+	BackgroundColor3 = Color3.fromRGB(44, 22, 30),
+	Text = "-",
+	TextColor3 = Color3.fromRGB(255, 215, 222),
+	TextSize = 20,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+}, topRightBtns)
+createInst("UICorner", { CornerRadius = UDim.new(0, 9) }, minBtn)
+createInst("UIStroke", {
+	Color = Color3.fromRGB(165, 42, 62),
+	Thickness = 1,
+	Transparency = 0.35,
+	Parent = minBtn,
+})
+
+local closeBtn = createInst("TextButton", {
+	Name = "CloseBtn",
+	Size = UDim2.fromOffset(34, 30),
+	Position = UDim2.fromOffset(44, 0),
+	BackgroundColor3 = Color3.fromRGB(115, 22, 38),
+	Text = "X",
+	TextColor3 = Color3.fromRGB(255, 240, 243),
+	TextSize = 13,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+}, topRightBtns)
+createInst("UICorner", { CornerRadius = UDim.new(0, 9) }, closeBtn)
+
+-- Emblema / Círculo flotante al minimizar (diseño rojo + oscuro trabajado)
+local floatLogo = createInst("TextButton", {
+	Name = "CaraxisFloatLogo",
+	Size = UDim2.fromOffset(68, 68),
+	Position = UDim2.new(0.05, 0, 0.42, 0),
+	BackgroundColor3 = Color3.fromRGB(18, 12, 16),
+	Text = "",
+	BorderSizePixel = 0,
+	Visible = false,
+	AutoButtonColor = false,
+}, screenGui)
+createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, floatLogo)
+
+local logoOuterStroke = createInst("UIStroke", {
+	Color = Color3.fromRGB(228, 44, 70),
+	Thickness = 2.6,
+	Transparency = 0.05,
+}, floatLogo)
+
+createInst("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(76, 18, 30)),
+		ColorSequenceKeypoint.new(0.6, Color3.fromRGB(22, 13, 18)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 10, 14)),
+	}),
+	Rotation = 135,
+}, floatLogo)
+
+-- Anillo interno decorativo
+local logoInnerRing = createInst("Frame", {
+	Size = UDim2.fromOffset(56, 56),
+	Position = UDim2.fromOffset(6, 6),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+}, floatLogo)
+createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, logoInnerRing)
+createInst("UIStroke", {
+	Color = Color3.fromRGB(150, 32, 52),
+	Thickness = 1,
+	Transparency = 0.45,
+	Parent = logoInnerRing,
+})
+
+createInst("TextLabel", {
+	Size = UDim2.fromScale(1, 0.54),
+	Position = UDim2.fromScale(0, 0.11),
+	BackgroundTransparency = 1,
+	Text = "CX",
+	TextColor3 = Color3.fromRGB(255, 78, 104),
+	TextSize = 19,
+	Font = Enum.Font.GothamBlack,
+}, floatLogo)
+
+createInst("TextLabel", {
+	Size = UDim2.fromScale(1, 0.25),
+	Position = UDim2.fromScale(0, 0.62),
+	BackgroundTransparency = 1,
+	Text = "WYRM",
+	TextColor3 = Color3.fromRGB(220, 175, 184),
+	TextSize = 8,
+	Font = Enum.Font.GothamBold,
+}, floatLogo)
+
+-- Cuerpo interno
+local contentArea = createInst("Frame", {
+	Name = "ContentArea",
+	Size = UDim2.new(1, -30, 1, -70),
+	Position = UDim2.fromOffset(18, 64),
+	BackgroundTransparency = 1,
+}, windowFrame)
+
+createInst("UIListLayout", {
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, contentArea)
+
+local statusLine = createInst("TextLabel", {
+	LayoutOrder = 0,
+	Size = UDim2.new(1, 0, 0, 18),
+	BackgroundTransparency = 1,
+	Text = "CARAXIS • PECHO • FOV 150px",
+	TextColor3 = Color3.fromRGB(204, 152, 162),
+	TextSize = 11,
+	Font = Enum.Font.GothamMedium,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, contentArea)
+
+local function pushSync()
+	statusLine.Text = string.format(
+		"CARAXIS • %s • FOV %dpx • ESP %s • Team %s",
+		state.AimTarget == "Head" and "CABEZA" or "PECHO",
+		state.FovRadius,
+		state.BoxEsp and "ON" or "OFF",
+		state.TeamCheck and "ON" or "OFF"
+	)
+	busEvent:Fire("Sync", state)
+end
+
+local function createCrimsonSwitch(order, titleText, key, startVal)
+	state[key] = startVal
+
+	local row = createInst("TextButton", {
+		LayoutOrder = order,
+		Size = UDim2.new(1, 0, 0, 44),
+		BackgroundColor3 = startVal and Color3.fromRGB(68, 18, 30) or Color3.fromRGB(24, 21, 30),
+		Text = "",
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+	}, contentArea)
+	createInst("UICorner", { CornerRadius = UDim.new(0, 12) }, row)
+
+	local rowStroke = createInst("UIStroke", {
+		Color = startVal and Color3.fromRGB(232, 48, 74) or Color3.fromRGB(82, 58, 70),
+		Thickness = 1.25,
+		Transparency = 0.22,
+	}, row)
+
+	local leftAccent = createInst("Frame", {
+		Size = UDim2.new(0, 4, 0.65, 0),
+		Position = UDim2.new(0, 6, 0.175, 0),
+		BackgroundColor3 = startVal and Color3.fromRGB(245, 58, 84) or Color3.fromRGB(120, 40, 56),
+		BorderSizePixel = 0,
+	}, row)
+	createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, leftAccent)
+
+	createInst("TextLabel", {
+		Size = UDim2.new(0.72, -18, 1, 0),
+		Position = UDim2.fromOffset(18, 0),
+		BackgroundTransparency = 1,
+		Text = titleText,
+		TextColor3 = Color3.fromRGB(252, 246, 248),
+		TextSize = 13,
+		Font = Enum.Font.GothamSemibold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+
+	local switchTrack = createInst("Frame", {
+		Size = UDim2.fromOffset(52, 26),
+		Position = UDim2.new(1, -64, 0.5, -13),
+		BackgroundColor3 = startVal and Color3.fromRGB(198, 32, 56) or Color3.fromRGB(44, 38, 52),
+		BorderSizePixel = 0,
+	}, row)
+	createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, switchTrack)
+
+	local knob = createInst("Frame", {
+		Size = UDim2.fromOffset(20, 20),
+		Position = startVal and UDim2.fromOffset(29, 3) or UDim2.fromOffset(3, 3),
+		BackgroundColor3 = Color3.fromRGB(255, 250, 251),
+		BorderSizePixel = 0,
+	}, switchTrack)
+	createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+
+	local function animateSwitch()
+		local active = state[key]
+
+		TweenService:Create(row, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+			BackgroundColor3 = active and Color3.fromRGB(68, 18, 30) or Color3.fromRGB(24, 21, 30),
+		}):Play()
+
+		TweenService:Create(rowStroke, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+			Color = active and Color3.fromRGB(232, 48, 74) or Color3.fromRGB(82, 58, 70),
+			Thickness = active and 1.6 or 1.25,
+		}):Play()
+
+		TweenService:Create(switchTrack, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+			BackgroundColor3 = active and Color3.fromRGB(198, 32, 56) or Color3.fromRGB(44, 38, 52),
+		}):Play()
+
+		TweenService:Create(knob, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Position = active and UDim2.fromOffset(29, 3) or UDim2.fromOffset(3, 3),
+		}):Play()
+
+		leftAccent.Size = UDim2.new(0, 5, 0.25, 0)
+		leftAccent.Position = UDim2.new(0, 6, 0.375, 0)
+		TweenService:Create(leftAccent, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = UDim2.new(0, 5, 0.72, 0),
+			Position = UDim2.new(0, 6, 0.14, 0),
+			BackgroundColor3 = active and Color3.fromRGB(255, 72, 98) or Color3.fromRGB(120, 40, 56),
+		}):Play()
+	end
+
+	row.MouseEnter:Connect(function()
+		TweenService:Create(rowStroke, TweenInfo.new(0.14), { Transparency = 0 }):Play()
+		TweenService:Create(row, TweenInfo.new(0.14), { Size = UDim2.new(1, 0, 0, 45) }):Play()
+	end)
+
+	row.MouseLeave:Connect(function()
+		TweenService:Create(rowStroke, TweenInfo.new(0.14), { Transparency = 0.22 }):Play()
+		TweenService:Create(row, TweenInfo.new(0.14), { Size = UDim2.new(1, 0, 0, 44) }):Play()
+	end)
+
+	row.MouseButton1Down:Connect(function()
+		TweenService:Create(row, TweenInfo.new(0.08), { Size = UDim2.new(1, -4, 0, 42) }):Play()
+	end)
+
+	row.MouseButton1Up:Connect(function()
+		state[key] = not state[key]
+		TweenService:Create(row, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = UDim2.new(1, 0, 0, 44),
+		}):Play()
+		animateSwitch()
+		pushSync()
+	end)
+end
+
+-- Selector Pecho / Cabeza
+local aimZoneBox = createInst("Frame", {
+	LayoutOrder = 4,
+	Size = UDim2.new(1, 0, 0, 46),
+	BackgroundColor3 = Color3.fromRGB(24, 21, 30),
+	BorderSizePixel = 0,
+}, contentArea)
+createInst("UICorner", { CornerRadius = UDim.new(0, 12) }, aimZoneBox)
+createInst("UIStroke", {
+	Color = Color3.fromRGB(82, 58, 70),
+	Thickness = 1.25,
+	Transparency = 0.22,
+}, aimZoneBox)
+
+createInst("TextLabel", {
+	Size = UDim2.new(0.42, -12, 1, 0),
+	Position = UDim2.fromOffset(14, 0),
+	BackgroundTransparency = 1,
+	Text = "Objetivo del Aim",
+	TextColor3 = Color3.fromRGB(252, 246, 248),
+	TextSize = 13,
+	Font = Enum.Font.GothamSemibold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, aimZoneBox)
+
+local chestBtn = createInst("TextButton", {
+	Size = UDim2.fromOffset(86, 30),
+	Position = UDim2.new(1, -186, 0.5, -15),
+	BackgroundColor3 = Color3.fromRGB(196, 32, 56),
+	Text = "PECHO",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	TextSize = 11,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+}, aimZoneBox)
+createInst("UICorner", { CornerRadius = UDim.new(0, 8) }, chestBtn)
+
+local headBtn = createInst("TextButton", {
+	Size = UDim2.fromOffset(86, 30),
+	Position = UDim2.new(1, -94, 0.5, -15),
+	BackgroundColor3 = Color3.fromRGB(40, 35, 48),
+	Text = "CABEZA",
+	TextColor3 = Color3.fromRGB(205, 185, 192),
+	TextSize = 11,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+}, aimZoneBox)
+createInst("UICorner", { CornerRadius = UDim.new(0, 8) }, headBtn)
+
+local function setAimZone(zone)
+	state.AimTarget = zone
+	local isHead = (zone == "Head")
+
+	TweenService:Create(headBtn, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		BackgroundColor3 = isHead and Color3.fromRGB(232, 42, 68) or Color3.fromRGB(40, 35, 48),
+		Size = isHead and UDim2.fromOffset(88, 31) or UDim2.fromOffset(86, 30),
+	}):Play()
+	headBtn.TextColor3 = isHead and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(205, 185, 192)
+
+	TweenService:Create(chestBtn, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		BackgroundColor3 = (not isHead) and Color3.fromRGB(196, 32, 56) or Color3.fromRGB(40, 35, 48),
+		Size = (not isHead) and UDim2.fromOffset(88, 31) or UDim2.fromOffset(86, 30),
+	}):Play()
+	chestBtn.TextColor3 = (not isHead) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(205, 185, 192)
+
+	pushSync()
+end
+
+chestBtn.MouseButton1Click:Connect(function() setAimZone("Chest") end)
+headBtn.MouseButton1Click:Connect(function() setAimZone("Head") end)
+
+-- Control de radio FOV
+local fovBox = createInst("Frame", {
+	LayoutOrder = 5,
+	Size = UDim2.new(1, 0, 0, 46),
+	BackgroundColor3 = Color3.fromRGB(24, 21, 30),
+	BorderSizePixel = 0,
+}, contentArea)
+createInst("UICorner", { CornerRadius = UDim.new(0, 12) }, fovBox)
+createInst("UIStroke", {
+	Color = Color3.fromRGB(82, 58, 70),
+	Thickness = 1.25,
+	Transparency = 0.22,
+}, fovBox)
+
+local fovLabel = createInst("TextLabel", {
+	Size = UDim2.new(0.56, -14, 1, 0),
+	Position = UDim2.fromOffset(14, 0),
+	BackgroundTransparency = 1,
+	Text = "Círculo FOV: 150px",
+	TextColor3 = Color3.fromRGB(252, 246, 248),
+	TextSize = 13,
+	Font = Enum.Font.GothamSemibold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, fovBox)
+
+local fovSub = createInst("TextButton", {
+	Size = UDim2.fromOffset(38, 30),
+	Position = UDim2.new(1, -88, 0.5, -15),
+	BackgroundColor3 = Color3.fromRGB(46, 24, 34),
+	Text = "-20",
+	TextColor3 = Color3.fromRGB(255, 225, 232),
+	TextSize = 12,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+}, fovBox)
+createInst("UICorner", { CornerRadius = UDim.new(0, 8) }, fovSub)
+
+local fovAdd = createInst("TextButton", {
+	Size = UDim2.fromOffset(38, 30),
+	Position = UDim2.new(1, -44, 0.5, -15),
+	BackgroundColor3 = Color3.fromRGB(46, 24, 34),
+	Text = "+20",
+	TextColor3 = Color3.fromRGB(255, 225, 232),
+	TextSize = 12,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+}, fovBox)
+createInst("UICorner", { CornerRadius = UDim.new(0, 8) }, fovAdd)
+
+local function stepFov(delta)
+	state.FovRadius = math.clamp(state.FovRadius + delta, 40, 450)
+	fovLabel.Text = "Círculo FOV: " .. tostring(state.FovRadius) .. "px"
+	TweenService:Create(fovLabel, TweenInfo.new(0.12), { TextColor3 = Color3.fromRGB(255, 95, 118) }):Play()
+	task.delay(0.14, function()
+		if fovLabel and fovLabel.Parent then
+			TweenService:Create(fovLabel, TweenInfo.new(0.16), { TextColor3 = Color3.fromRGB(252, 246, 248) }):Play()
+		end
+	end)
+	pushSync()
+end
+
+fovSub.MouseButton1Click:Connect(function() stepFov(-20) end)
+fovAdd.MouseButton1Click:Connect(function() stepFov(20) end)
+
+-- Interruptores principales
+createCrimsonSwitch(1, "Cajas ESP + Distancia + Vida", "BoxEsp", false)
+createCrimsonSwitch(2, "Líneas a Objetivo (Snap Lines)", "SnapLines", false)
+createCrimsonSwitch(3, "Ignorar Mismo Equipo", "TeamCheck", true)
+createCrimsonSwitch(6, "FOV Aim Automático", "FovAim", false)
+
+-- Minimizar a emblema flotante y restaurar
+local function minimizeWindow()
+	local t = TweenService:Create(windowFrame, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Size = UDim2.fromOffset(374, 0),
+	})
+	t:Play()
+	t.Completed:Connect(function()
+		windowFrame.Visible = false
+		windowFrame.Size = WINDOW_SIZE
+		floatLogo.Visible = true
+		floatLogo.Size = UDim2.fromOffset(12, 12)
+		TweenService:Create(floatLogo, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = UDim2.fromOffset(68, 68),
+		}):Play()
+	end)
+end
+
+local function restoreWindow()
+	floatLogo.Visible = false
+	windowFrame.Visible = true
+	windowFrame.Size = UDim2.fromOffset(374, 0)
+	TweenService:Create(windowFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = WINDOW_SIZE,
+	}):Play()
+end
+
+minBtn.MouseButton1Click:Connect(minimizeWindow)
+
+closeBtn.MouseButton1Click:Connect(function()
+	busEvent:Fire("Destroy")
+	local t = TweenService:Create(windowFrame, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Size = UDim2.fromOffset(374, 0),
+	})
+	t:Play()
+	t.Completed:Connect(function()
+		screenGui:Destroy()
+	end)
+end)
+
+attachDrag(header, windowFrame, nil)
+attachDrag(floatLogo, floatLogo, restoreWindow)
+
+task.defer(pushSync)
+                                  (LocalScript)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+local CFG = {
+	MaxDist = 950,
+	AimSmooth = 26,
+	ChestOffset = Vector3.new(0, 0.24, 0),
+	HeadOffset = Vector3.new(0, 0.08, 0),
+	RigContainer = "IIIIllllIIIllIIlIlI_IIllIlIIIllII_o",
+}
+
+local state = {
+	BoxEsp = false,
+	SnapLines = false,
+	TeamCheck = true,
+	FovAim = false,
+	FovRadius = 150,
+	AimTarget = "Chest",
+	Destroyed = false,
+}
+
+local hasDrawing = (typeof(Drawing) == "table" and typeof(Drawing.new) == "function")
+
+local fallbackGui = nil
+if not hasDrawing then
+	fallbackGui = Instance.new("ScreenGui")
+	fallbackGui.Name = "CaraxisWyrmFallback"
+	fallbackGui.DisplayOrder = 999
+	fallbackGui.IgnoreGuiInset = true
+	fallbackGui.ResetOnSpawn = false
+	fallbackGui.Parent = playerGui
+end
+
+-- Círculo FOV en rojo carmesí
+local fovCircle = nil
+local fovUiRing = nil
+
+if hasDrawing then
+	fovCircle = Drawing.new("Circle")
+	fovCircle.Visible = false
+	fovCircle.Thickness = 2
+	fovCircle.NumSides = 84
+	fovCircle.Filled = false
+	fovCircle.Color = Color3.fromRGB(238, 52, 78)
+	fovCircle.Transparency = 0.92
+else
+	fovUiRing = Instance.new("Frame")
+	fovUiRing.Name = "CaraxisFovRing"
+	fovUiRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	fovUiRing.BackgroundTransparency = 1
+	fovUiRing.Visible = false
+	fovUiRing.Parent = fallbackGui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = fovUiRing
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(238, 52, 78)
+	stroke.Thickness = 2
+	stroke.Parent = fovUiRing
+end
+
+local visuals = {}
+
+local function createVisualSet()
+	if hasDrawing then
+		local fill = Drawing.new("Square")
+		fill.Visible = false
+		fill.Filled = true
+		fill.Thickness = 1
+		fill.Color = Color3.fromRGB(215, 28, 52)
+		fill.Transparency = 0.12
+
+		local frameBorder = Drawing.new("Square")
+		frameBorder.Visible = false
+		frameBorder.Filled = false
+		frameBorder.Thickness = 1.15
+		frameBorder.Color = Color3.fromRGB(245, 92, 114)
+		frameBorder.Transparency = 0.45
+
+		local cornerLines = {}
+		for i = 1, 8 do
+			local ln = Drawing.new("Line")
+			ln.Visible = false
+			ln.Thickness = 2.8
+			ln.Color = Color3.fromRGB(242, 54, 80)
+			ln.Transparency = 1
+			cornerLines[i] = ln
+		end
+
+		local hpBack = Drawing.new("Line")
+		hpBack.Visible = false
+		hpBack.Thickness = 5
+		hpBack.Color = Color3.fromRGB(16, 12, 16)
+		hpBack.Transparency = 0.85
+
+		local hpFront = Drawing.new("Line")
+		hpFront.Visible = false
+		hpFront.Thickness = 2.8
+		hpFront.Color = Color3.fromRGB(86, 236, 146)
+		hpFront.Transparency = 1
+
+		local snapLine = Drawing.new("Line")
+		snapLine.Visible = false
+		snapLine.Thickness = 1.4
+		snapLine.Color = Color3.fromRGB(238, 58, 84)
+		snapLine.Transparency = 0.65
+
+		local label = Drawing.new("Text")
+		label.Visible = false
+		label.Size = 14
+		label.Center = true
+		label.Outline = true
+		label.Color = Color3.fromRGB(255, 248, 250)
+
+		return {
+			fill = fill,
+			frameBorder = frameBorder,
+			cornerLines = cornerLines,
+			hpBack = hpBack,
+			hpFront = hpFront,
+			snapLine = snapLine,
+			label = label,
+		}
+	else
+		local box = Instance.new("Frame")
+		box.BackgroundColor3 = Color3.fromRGB(215, 28, 52)
+		box.BackgroundTransparency = 0.88
+		box.BorderSizePixel = 0
+		box.Visible = false
+		box.Parent = fallbackGui
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(242, 54, 80)
+		stroke.Thickness = 1.8
+		stroke.Parent = box
+
+		local hpTrack = Instance.new("Frame")
+		hpTrack.Size = UDim2.new(0, 4, 1, 0)
+		hpTrack.Position = UDim2.fromOffset(-8, 0)
+		hpTrack.BackgroundColor3 = Color3.fromRGB(16, 12, 16)
+		hpTrack.BorderSizePixel = 0
+		hpTrack.Parent = box
+
+		local hpFill = Instance.new("Frame")
+		hpFill.Size = UDim2.fromScale(1, 1)
+		hpFill.BackgroundColor3 = Color3.fromRGB(86, 236, 146)
+		hpFill.BorderSizePixel = 0
+		hpFill.Parent = hpTrack
+
+		local tag = Instance.new("TextLabel")
+		tag.Size = UDim2.new(1, 96, 0, 18)
+		tag.Position = UDim2.new(0.5, 0, 0, -21)
+		tag.AnchorPoint = Vector2.new(0.5, 0)
+		tag.BackgroundTransparency = 1
+		tag.TextColor3 = Color3.fromRGB(255, 248, 250)
+		tag.TextStrokeTransparency = 0.2
+		tag.Font = Enum.Font.GothamBold
+		tag.TextSize = 12
+		tag.Parent = box
+
+		return {
+			box = box,
+			hpFill = hpFill,
+			tag = tag,
+		}
+	end
+end
+
+local function hideVisualSet(v)
+	if not v then return end
+	if hasDrawing then
+		v.fill.Visible = false
+		v.frameBorder.Visible = false
+		v.hpBack.Visible = false
+		v.hpFront.Visible = false
+		v.snapLine.Visible = false
+		v.label.Visible = false
+		for i = 1, 8 do
+			v.cornerLines[i].Visible = false
+		end
+	else
+		v.box.Visible = false
+	end
+end
+
+local function destroyVisualSet(v)
+	if not v then return end
+	if hasDrawing then
+		v.fill:Remove()
+		v.frameBorder:Remove()
+		v.hpBack:Remove()
+		v.hpFront:Remove()
+		v.snapLine:Remove()
+		v.label:Remove()
+		for i = 1, 8 do
+			v.cornerLines[i]:Remove()
+		end
+	else
+		v.box:Destroy()
+	end
+end
+
+local function clearVisuals()
+	for model, v in pairs(visuals) do
+		destroyVisualSet(v)
+		visuals[model] = nil
+	end
+end
+
+local function hideFov()
+	if fovCircle then fovCircle.Visible = false end
+	if fovUiRing then fovUiRing.Visible = false end
+end
+
+local function attachBus()
+	local gui = playerGui:FindFirstChild("CaraxisBloodWyrmGui")
+	if not gui then return end
+
+	local ev = gui:FindFirstChild("CaraxisBusEvent")
+	if ev and ev:IsA("BindableEvent") then
+		ev.Event:Connect(function(cmd, payload)
+			if cmd == "Sync" and type(payload) == "table" then
+				state.BoxEsp = payload.BoxEsp == true
+				state.SnapLines = payload.SnapLines == true
+				state.TeamCheck = payload.TeamCheck == true
+				state.FovAim = payload.FovAim == true
+				if type(payload.FovRadius) == "number" then
+					state.FovRadius = payload.FovRadius
+				end
+				if payload.AimTarget == "Head" or payload.AimTarget == "Chest" then
+					state.AimTarget = payload.AimTarget
+				end
+				if not state.BoxEsp and not state.SnapLines then
+					clearVisuals()
+				end
+				if not state.FovAim then
+					hideFov()
+				end
+			elseif cmd == "Destroy" then
+				state.Destroyed = true
+				state.BoxEsp = false
+				state.SnapLines = false
+				state.FovAim = false
+				clearVisuals()
+				hideFov()
+				if fallbackGui then
+					fallbackGui:Destroy()
+					fallbackGui = nil
+				end
+				if fovCircle then
+					fovCircle:Remove()
+					fovCircle = nil
+				end
+			end
+		end)
+	end
+end
+
+attachBus()
+playerGui.ChildAdded:Connect(function(child)
+	if child.Name == "CaraxisBloodWyrmGui" then
+		state.Destroyed = false
+		task.wait(0.1)
+		attachBus()
+	end
+end)
+
+local function findPart(model, names)
+	for _, name in ipairs(names) do
+		local p = model:FindFirstChild(name, true)
+		if p and p:IsA("BasePart") then
+			return p
+		end
+	end
+	return nil
+end
+
+local function getAimPoint(model)
+	if state.AimTarget == "Head" then
+		local head = findPart(model, { "Head" })
+		if head then
+			return head.Position + Vector3.new(0, CFG.HeadOffset.Y, 0), head.AssemblyLinearVelocity
+		end
+	end
+
+	local torso = findPart(model, { "UpperTorso", "Torso", "HumanoidRootPart" })
+	if torso then
+		return torso.Position + Vector3.new(0, CFG.ChestOffset.Y, 0), torso.AssemblyLinearVelocity
+	end
+
+	return nil, Vector3.zero
+end
+
+local function getTeamOf(model)
+	local plr = Players:GetPlayerFromCharacter(model)
+	if plr then return plr.Team end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Name == model.Name then
+			return p.Team
+		end
+	end
+	return nil
+end
+
+local function isTeammate(model)
+	if not state.TeamCheck then return false end
+
+	local myTeam = localPlayer.Team
+	local targetTeam = getTeamOf(model)
+	if myTeam and targetTeam then
+		return myTeam == targetTeam
+	end
+
+	local rigRoot = Workspace:FindFirstChild(CFG.RigContainer)
+	if rigRoot and model:IsDescendantOf(rigRoot) and localPlayer.Character then
+		local myGroup = localPlayer.Character.Parent
+		if myGroup and myGroup ~= rigRoot and model.Parent == myGroup then
+			return true
+		end
+	end
+
+	return false
+end
+
+local function validEnemy(model)
+	if not model or not model:IsA("Model") then return false end
+	if model == localPlayer.Character then return false end
+	if model.Name == "" then return false end
+
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local root = findPart(model, { "HumanoidRootPart", "UpperTorso", "Torso" })
+	if not hum or hum.Health <= 0 or not root then
+		return false
+	end
+
+	if root.Position.Y > 900 then
+		return false
+	end
+
+	local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if myRoot and (root.Position - myRoot.Position).Magnitude > CFG.MaxDist then
+		return false
+	end
+
+	if isTeammate(model) then
+		return false
+	end
+
+	return true
+end
+
+local function collectTargets()
+	local list = {}
+	local set = {}
+
+	local function add(m)
+		if m and m:IsA("Model") and not set[m] and validEnemy(m) then
+			set[m] = true
+			table.insert(list, m)
+		end
+	end
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= localPlayer and plr.Character then
+			add(plr.Character)
+		end
+	end
+
+	local rigRoot = Workspace:FindFirstChild(CFG.RigContainer)
+	if rigRoot then
+		for _, desc in ipairs(rigRoot:GetDescendants()) do
+			if desc:IsA("Model") and desc:FindFirstChildOfClass("Humanoid") then
+				add(desc)
+			end
+		end
+	end
+
+	for _, child in ipairs(Workspace:GetChildren()) do
+		if child ~= rigRoot and child.Name ~= "bodies" and child:IsA("Model") and child:FindFirstChildOfClass("Humanoid") then
+			add(child)
+		end
+	end
+
+	return list, set
+end
+
+local function computeBox(model, cam)
+	local root = findPart(model, { "HumanoidRootPart", "UpperTorso", "Torso" })
+	if not root then return nil end
+
+	local head = findPart(model, { "Head" })
+	local topWorld = head and (head.Position + Vector3.new(0, 0.65, 0)) or (root.Position + Vector3.new(0, 2.2, 0))
+	local botWorld = root.Position - Vector3.new(0, 2.75, 0)
+
+	local topSp, topOn = cam:WorldToViewportPoint(topWorld)
+	local botSp, botOn = cam:WorldToViewportPoint(botWorld)
+
+	if topSp.Z <= 0 and botSp.Z <= 0 then return nil end
+	if not topOn and not botOn then return nil end
+
+	local h = math.clamp(math.abs(botSp.Y - topSp.Y), 18, 520)
+	local w = math.clamp(h * 0.56, 12, 340)
+	local cx = (topSp.X + botSp.X) * 0.5
+	local topY = math.min(topSp.Y, botSp.Y)
+
+	return cx - (w * 0.5), topY, w, h
+end
+
+local function updateVisuals(enemies, set, cam)
+	if (not state.BoxEsp and not state.SnapLines) or state.Destroyed then
+		clearVisuals()
+		return
+	end
+
+	for m, v in pairs(visuals) do
+		if not set[m] or not m.Parent then
+			destroyVisualSet(v)
+			visuals[m] = nil
+		end
+	end
+
+	local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+	local bottomCenter = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y)
+
+	for _, model in ipairs(enemies) do
+		local v = visuals[model]
+		if not v then
+			v = createVisualSet()
+			visuals[model] = v
+		end
+
+		local x, y, w, h = computeBox(model, cam)
+		if not x then
+			hideVisualSet(v)
+		else
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			local hpPct = hum and math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1) or 1
+			local hpColor = Color3.fromRGB(
+				math.floor(255 * (1 - hpPct)),
+				math.floor(215 * hpPct + 35),
+				100
+			)
+
+			local root = findPart(model, { "HumanoidRootPart", "UpperTorso", "Torso" })
+			local distM = (myRoot and root) and math.floor((root.Position - myRoot.Position).Magnitude) or 0
+			local infoStr = string.format("%s • %dm • %d%%", model.Name, distM, math.floor(hpPct * 100))
+
+			if hasDrawing then
+				v.fill.Visible = state.BoxEsp
+				v.frameBorder.Visible = state.BoxEsp
+				v.hpBack.Visible = state.BoxEsp
+				v.hpFront.Visible = state.BoxEsp
+				v.label.Visible = state.BoxEsp
+
+				if state.BoxEsp then
+					v.fill.Position = Vector2.new(x, y)
+					v.fill.Size = Vector2.new(w, h)
+
+					v.frameBorder.Position = Vector2.new(x, y)
+					v.frameBorder.Size = Vector2.new(w, h)
+
+					local seg = math.clamp(math.min(w, h) * 0.25, 6, 16)
+					local c = v.cornerLines
+					c[1].From = Vector2.new(x, y); c[1].To = Vector2.new(x + seg, y)
+					c[2].From = Vector2.new(x, y); c[2].To = Vector2.new(x, y + seg)
+
+					c[3].From = Vector2.new(x + w, y); c[3].To = Vector2.new(x + w - seg, y)
+					c[4].From = Vector2.new(x + w, y); c[4].To = Vector2.new(x + w, y + seg)
+
+					c[5].From = Vector2.new(x, y + h); c[5].To = Vector2.new(x + seg, y + h)
+					c[6].From = Vector2.new(x, y + h); c[6].To = Vector2.new(x, y + h - seg)
+
+					c[7].From = Vector2.new(x + w, y + h); c[7].To = Vector2.new(x + w - seg, y + h)
+					c[8].From = Vector2.new(x + w, y + h); c[8].To = Vector2.new(x + w, y + h - seg)
+
+					for i = 1, 8 do
+						c[i].Visible = true
+					end
+
+					local bx = x - 8
+					v.hpBack.From = Vector2.new(bx, y)
+					v.hpBack.To = Vector2.new(bx, y + h)
+
+					v.hpFront.From = Vector2.new(bx, y + h)
+					v.hpFront.To = Vector2.new(bx, y + h * (1 - hpPct))
+					v.hpFront.Color = hpColor
+
+					v.label.Text = infoStr
+					v.label.Position = Vector2.new(x + w * 0.5, math.max(4, y - 18))
+				else
+					for i = 1, 8 do
+						v.cornerLines[i].Visible = false
+					end
+				end
+
+				if state.SnapLines then
+					v.snapLine.From = bottomCenter
+					v.snapLine.To = Vector2.new(x + w * 0.5, y + h)
+					v.snapLine.Visible = true
+				else
+					v.snapLine.Visible = false
+				end
+			else
+				v.box.Visible = state.BoxEsp
+				if state.BoxEsp then
+					v.box.Position = UDim2.fromOffset(x, y)
+					v.box.Size = UDim2.fromOffset(w, h)
+					v.hpFill.Size = UDim2.fromScale(1, hpPct)
+					v.hpFill.Position = UDim2.fromScale(0, 1 - hpPct)
+					v.hpFill.BackgroundColor3 = hpColor
+					v.tag.Text = infoStr
+				end
+			end
+		end
+	end
+end
+
+local function updateAim(enemies, cam, dt)
+	local center = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
+
+	if not state.FovAim or state.Destroyed then
+		hideFov()
+		return
+	end
+
+	if fovCircle then
+		fovCircle.Position = center
+		fovCircle.Radius = state.FovRadius
+		fovCircle.Visible = true
+	elseif fovUiRing then
+		local diam = state.FovRadius * 2
+		fovUiRing.Position = UDim2.fromOffset(center.X, center.Y)
+		fovUiRing.Size = UDim2.fromOffset(diam, diam)
+		fovUiRing.Visible = true
+	end
+
+	local chosenPos = nil
+	local closestPx = state.FovRadius
+
+	for _, model in ipairs(enemies) do
+		local worldPt, vel = getAimPoint(model)
+		if worldPt then
+			local travelTime = math.clamp((worldPt - cam.CFrame.Position).Magnitude / 320, 0, 0.14)
+			local predictedPt = worldPt + (vel * travelTime * 0.35)
+
+			local sp, onScreen = cam:WorldToViewportPoint(predictedPt)
+			if onScreen and sp.Z > 0 then
+				local dPx = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+				if dPx <= closestPx then
+					closestPx = dPx
+					chosenPos = predictedPt
+				end
+			end
+		end
+	end
+
+	if chosenPos then
+		local curCF = cam.CFrame
+		local goalCF = CFrame.lookAt(curCF.Position, chosenPos)
+		local alpha = 1 - math.exp(-CFG.AimSmooth * math.clamp(dt, 0.001, 0.05))
+		cam.CFrame = curCF:Lerp(goalCF, alpha)
+	end
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	if state.Destroyed then return end
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+
+	local enemies, set = collectTargets()
+	updateVisuals(enemies, set, cam)
+	updateAim(enemies, cam, dt)
+end)
+                                 
