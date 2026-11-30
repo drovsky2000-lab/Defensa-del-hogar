@@ -165,7 +165,6 @@ createInst("UIGradient", {
 	Rotation = 90,
 }, header)
 
--- Línea luminosa roja bajo el header
 local headerRule = createInst("Frame", {
 	Size = UDim2.new(1, -28, 0, 2),
 	Position = UDim2.fromOffset(14, 54),
@@ -246,7 +245,7 @@ local closeBtn = createInst("TextButton", {
 }, topRightBtns)
 createInst("UICorner", { CornerRadius = UDim.new(0, 9) }, closeBtn)
 
--- Emblema / Círculo flotante al minimizar (diseño rojo + oscuro trabajado)
+-- Emblema / Círculo flotante al minimizar
 local floatLogo = createInst("TextButton", {
 	Name = "CaraxisFloatLogo",
 	Size = UDim2.fromOffset(68, 68),
@@ -259,7 +258,7 @@ local floatLogo = createInst("TextButton", {
 }, screenGui)
 createInst("UICorner", { CornerRadius = UDim.new(1, 0) }, floatLogo)
 
-local logoOuterStroke = createInst("UIStroke", {
+createInst("UIStroke", {
 	Color = Color3.fromRGB(228, 44, 70),
 	Thickness = 2.6,
 	Transparency = 0.05,
@@ -274,7 +273,6 @@ createInst("UIGradient", {
 	Rotation = 135,
 }, floatLogo)
 
--- Anillo interno decorativo
 local logoInnerRing = createInst("Frame", {
 	Size = UDim2.fromOffset(56, 56),
 	Position = UDim2.fromOffset(6, 6),
@@ -326,7 +324,7 @@ local statusLine = createInst("TextLabel", {
 	LayoutOrder = 0,
 	Size = UDim2.new(1, 0, 0, 18),
 	BackgroundTransparency = 1,
-	Text = "CARAXIS • PECHO • FOV 150px",
+	Text = "CARAXIS • PECHO • FOV 150px • VisCheck ON",
 	TextColor3 = Color3.fromRGB(204, 152, 162),
 	TextSize = 11,
 	Font = Enum.Font.GothamMedium,
@@ -637,7 +635,7 @@ attachDrag(header, windowFrame, nil)
 attachDrag(floatLogo, floatLogo, restoreWindow)
 
 task.defer(pushSync)
--- CARAXIS by caraxesmods - PARTE 2: BOX ESP ROJO/CARMIN, SNAP LINES Y FOV AIM FLUIDO (LocalScript)
+-- CARAXIS by caraxesmods - PARTE 2: BOX ESP ROJO/CARMIN, SNAP LINES Y FOV AIM SIN APUNTAR TRAS PAREDES (LocalScript)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -663,7 +661,41 @@ local state = {
 	Destroyed = false,
 }
 
-local hasDrawing = (typeof(Drawing) == "table" and typeof(Drawing.new) == "function")
+-- Ajuste seguro de Drawing API (con respaldo a ScreenGui si no está disponible)
+local function safeSetProp(obj, prop, val)
+	if not obj then return end
+	pcall(function()
+		obj[prop] = val
+	end)
+end
+
+local function makeDrawing(drawType, props)
+	local ok, obj = pcall(function()
+		if typeof(Drawing) ~= "table" or typeof(Drawing.new) ~= "function" then
+			return nil
+		end
+		return Drawing.new(drawType)
+	end)
+	if not ok or not obj then
+		return nil
+	end
+	safeSetProp(obj, "Visible", false)
+	for k, v in pairs(props or {}) do
+		safeSetProp(obj, k, v)
+	end
+	return obj
+end
+
+local function removeDrawing(obj)
+	if not obj then return end
+	pcall(function()
+		obj:Remove()
+	end)
+end
+
+local testCircle = makeDrawing("Circle", { Radius = 10 })
+local hasDrawing = (testCircle ~= nil)
+removeDrawing(testCircle)
 
 local fallbackGui = nil
 if not hasDrawing then
@@ -680,13 +712,14 @@ local fovCircle = nil
 local fovUiRing = nil
 
 if hasDrawing then
-	fovCircle = Drawing.new("Circle")
-	fovCircle.Visible = false
-	fovCircle.Thickness = 2
-	fovCircle.NumSides = 84
-	fovCircle.Filled = false
-	fovCircle.Color = Color3.fromRGB(238, 52, 78)
-	fovCircle.Transparency = 0.92
+	fovCircle = makeDrawing("Circle", {
+		Visible = false,
+		Thickness = 2,
+		NumSides = 84,
+		Filled = false,
+		Color = Color3.fromRGB(238, 52, 78),
+		Transparency = 1,
+	})
 else
 	fovUiRing = Instance.new("Frame")
 	fovUiRing.Name = "CaraxisFovRing"
@@ -709,54 +742,62 @@ local visuals = {}
 
 local function createVisualSet()
 	if hasDrawing then
-		local fill = Drawing.new("Square")
-		fill.Visible = false
-		fill.Filled = true
-		fill.Thickness = 1
-		fill.Color = Color3.fromRGB(215, 28, 52)
-		fill.Transparency = 0.12
+		local fill = makeDrawing("Square", {
+			Visible = false,
+			Filled = true,
+			Thickness = 1,
+			Color = Color3.fromRGB(215, 28, 52),
+			Transparency = 0.14,
+		})
 
-		local frameBorder = Drawing.new("Square")
-		frameBorder.Visible = false
-		frameBorder.Filled = false
-		frameBorder.Thickness = 1.15
-		frameBorder.Color = Color3.fromRGB(245, 92, 114)
-		frameBorder.Transparency = 0.45
+		local frameBorder = makeDrawing("Square", {
+			Visible = false,
+			Filled = false,
+			Thickness = 1.15,
+			Color = Color3.fromRGB(245, 92, 114),
+			Transparency = 0.65,
+		})
 
 		local cornerLines = {}
 		for i = 1, 8 do
-			local ln = Drawing.new("Line")
-			ln.Visible = false
-			ln.Thickness = 2.8
-			ln.Color = Color3.fromRGB(242, 54, 80)
-			ln.Transparency = 1
+			local ln = makeDrawing("Line", {
+				Visible = false,
+				Thickness = 2.8,
+				Color = Color3.fromRGB(242, 54, 80),
+				Transparency = 1,
+			})
 			cornerLines[i] = ln
 		end
 
-		local hpBack = Drawing.new("Line")
-		hpBack.Visible = false
-		hpBack.Thickness = 5
-		hpBack.Color = Color3.fromRGB(16, 12, 16)
-		hpBack.Transparency = 0.85
+		local hpBack = makeDrawing("Line", {
+			Visible = false,
+			Thickness = 5,
+			Color = Color3.fromRGB(16, 12, 16),
+			Transparency = 0.85,
+		})
 
-		local hpFront = Drawing.new("Line")
-		hpFront.Visible = false
-		hpFront.Thickness = 2.8
-		hpFront.Color = Color3.fromRGB(86, 236, 146)
-		hpFront.Transparency = 1
+		local hpFront = makeDrawing("Line", {
+			Visible = false,
+			Thickness = 2.8,
+			Color = Color3.fromRGB(86, 236, 146),
+			Transparency = 1,
+		})
 
-		local snapLine = Drawing.new("Line")
-		snapLine.Visible = false
-		snapLine.Thickness = 1.4
-		snapLine.Color = Color3.fromRGB(238, 58, 84)
-		snapLine.Transparency = 0.65
+		local snapLine = makeDrawing("Line", {
+			Visible = false,
+			Thickness = 1.4,
+			Color = Color3.fromRGB(238, 58, 84),
+			Transparency = 0.75,
+		})
 
-		local label = Drawing.new("Text")
-		label.Visible = false
-		label.Size = 14
-		label.Center = true
-		label.Outline = true
-		label.Color = Color3.fromRGB(255, 248, 250)
+		local label = makeDrawing("Text", {
+			Visible = false,
+			Size = 14,
+			Center = true,
+			Outline = true,
+			Color = Color3.fromRGB(255, 248, 250),
+			Transparency = 1,
+		})
 
 		return {
 			fill = fill,
@@ -815,14 +856,14 @@ end
 local function hideVisualSet(v)
 	if not v then return end
 	if hasDrawing then
-		v.fill.Visible = false
-		v.frameBorder.Visible = false
-		v.hpBack.Visible = false
-		v.hpFront.Visible = false
-		v.snapLine.Visible = false
-		v.label.Visible = false
+		safeSetProp(v.fill, "Visible", false)
+		safeSetProp(v.frameBorder, "Visible", false)
+		safeSetProp(v.hpBack, "Visible", false)
+		safeSetProp(v.hpFront, "Visible", false)
+		safeSetProp(v.snapLine, "Visible", false)
+		safeSetProp(v.label, "Visible", false)
 		for i = 1, 8 do
-			v.cornerLines[i].Visible = false
+			safeSetProp(v.cornerLines[i], "Visible", false)
 		end
 	else
 		v.box.Visible = false
@@ -832,14 +873,14 @@ end
 local function destroyVisualSet(v)
 	if not v then return end
 	if hasDrawing then
-		v.fill:Remove()
-		v.frameBorder:Remove()
-		v.hpBack:Remove()
-		v.hpFront:Remove()
-		v.snapLine:Remove()
-		v.label:Remove()
+		removeDrawing(v.fill)
+		removeDrawing(v.frameBorder)
+		removeDrawing(v.hpBack)
+		removeDrawing(v.hpFront)
+		removeDrawing(v.snapLine)
+		removeDrawing(v.label)
 		for i = 1, 8 do
-			v.cornerLines[i]:Remove()
+			removeDrawing(v.cornerLines[i])
 		end
 	else
 		v.box:Destroy()
@@ -854,7 +895,7 @@ local function clearVisuals()
 end
 
 local function hideFov()
-	if fovCircle then fovCircle.Visible = false end
+	safeSetProp(fovCircle, "Visible", false)
 	if fovUiRing then fovUiRing.Visible = false end
 end
 
@@ -893,10 +934,8 @@ local function attachBus()
 					fallbackGui:Destroy()
 					fallbackGui = nil
 				end
-				if fovCircle then
-					fovCircle:Remove()
-					fovCircle = nil
-				end
+				removeDrawing(fovCircle)
+				fovCircle = nil
 			end
 		end)
 	end
@@ -935,6 +974,54 @@ local function getAimPoint(model)
 	end
 
 	return nil, Vector3.zero
+end
+
+local function hasClearLineOfSight(camPos, targetPos, targetModel, allEnemies)
+	local direction = targetPos - camPos
+	local distance = direction.Magnitude
+	if distance <= 0.5 then
+		return true
+	end
+
+	local excludeList = {}
+	if localPlayer.Character then
+		table.insert(excludeList, localPlayer.Character)
+	end
+	if targetModel then
+		table.insert(excludeList, targetModel)
+	end
+
+	local ignoreFolder = Workspace:FindFirstChild("ignore")
+	if ignoreFolder then
+		table.insert(excludeList, ignoreFolder)
+	end
+	local cosmeticFolder = Workspace:FindFirstChild("CosmeticBulletsFolder")
+	if cosmeticFolder then
+		table.insert(excludeList, cosmeticFolder)
+	end
+
+	for _, enemy in ipairs(allEnemies) do
+		if enemy ~= targetModel then
+			table.insert(excludeList, enemy)
+		end
+	end
+	local bodiesFolder = Workspace:FindFirstChild("bodies")
+	if bodiesFolder then
+		table.insert(excludeList, bodiesFolder)
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excludeList
+	params.IgnoreWater = true
+
+	local result = Workspace:Raycast(camPos, direction.Unit * distance, params)
+	if not result then
+		return true
+	end
+
+	local distToHit = (result.Position - camPos).Magnitude
+	return distToHit >= (distance - 1.2)
 end
 
 local function getTeamOf(model)
@@ -1092,59 +1179,59 @@ local function updateVisuals(enemies, set, cam)
 			local infoStr = string.format("%s • %dm • %d%%", model.Name, distM, math.floor(hpPct * 100))
 
 			if hasDrawing then
-				v.fill.Visible = state.BoxEsp
-				v.frameBorder.Visible = state.BoxEsp
-				v.hpBack.Visible = state.BoxEsp
-				v.hpFront.Visible = state.BoxEsp
-				v.label.Visible = state.BoxEsp
+				safeSetProp(v.fill, "Visible", state.BoxEsp)
+				safeSetProp(v.frameBorder, "Visible", state.BoxEsp)
+				safeSetProp(v.hpBack, "Visible", state.BoxEsp)
+				safeSetProp(v.hpFront, "Visible", state.BoxEsp)
+				safeSetProp(v.label, "Visible", state.BoxEsp)
 
 				if state.BoxEsp then
-					v.fill.Position = Vector2.new(x, y)
-					v.fill.Size = Vector2.new(w, h)
+					safeSetProp(v.fill, "Position", Vector2.new(x, y))
+					safeSetProp(v.fill, "Size", Vector2.new(w, h))
 
-					v.frameBorder.Position = Vector2.new(x, y)
-					v.frameBorder.Size = Vector2.new(w, h)
+					safeSetProp(v.frameBorder, "Position", Vector2.new(x, y))
+					safeSetProp(v.frameBorder, "Size", Vector2.new(w, h))
 
 					local seg = math.clamp(math.min(w, h) * 0.25, 6, 16)
 					local c = v.cornerLines
-					c[1].From = Vector2.new(x, y); c[1].To = Vector2.new(x + seg, y)
-					c[2].From = Vector2.new(x, y); c[2].To = Vector2.new(x, y + seg)
+					safeSetProp(c[1], "From", Vector2.new(x, y)); safeSetProp(c[1], "To", Vector2.new(x + seg, y))
+					safeSetProp(c[2], "From", Vector2.new(x, y)); safeSetProp(c[2], "To", Vector2.new(x, y + seg))
 
-					c[3].From = Vector2.new(x + w, y); c[3].To = Vector2.new(x + w - seg, y)
-					c[4].From = Vector2.new(x + w, y); c[4].To = Vector2.new(x + w, y + seg)
+					safeSetProp(c[3], "From", Vector2.new(x + w, y)); safeSetProp(c[3], "To", Vector2.new(x + w - seg, y))
+					safeSetProp(c[4], "From", Vector2.new(x + w, y)); safeSetProp(c[4], "To", Vector2.new(x + w, y + seg))
 
-					c[5].From = Vector2.new(x, y + h); c[5].To = Vector2.new(x + seg, y + h)
-					c[6].From = Vector2.new(x, y + h); c[6].To = Vector2.new(x, y + h - seg)
+					safeSetProp(c[5], "From", Vector2.new(x, y + h)); safeSetProp(c[5], "To", Vector2.new(x + seg, y + h))
+					safeSetProp(c[6], "From", Vector2.new(x, y + h)); safeSetProp(c[6], "To", Vector2.new(x, y + h - seg))
 
-					c[7].From = Vector2.new(x + w, y + h); c[7].To = Vector2.new(x + w - seg, y + h)
-					c[8].From = Vector2.new(x + w, y + h); c[8].To = Vector2.new(x + w, y + h - seg)
+					safeSetProp(c[7], "From", Vector2.new(x + w, y + h)); safeSetProp(c[7], "To", Vector2.new(x + w - seg, y + h))
+					safeSetProp(c[8], "From", Vector2.new(x + w, y + h)); safeSetProp(c[8], "To", Vector2.new(x + w, y + h - seg))
 
 					for i = 1, 8 do
-						c[i].Visible = true
+						safeSetProp(c[i], "Visible", true)
 					end
 
 					local bx = x - 8
-					v.hpBack.From = Vector2.new(bx, y)
-					v.hpBack.To = Vector2.new(bx, y + h)
+					safeSetProp(v.hpBack, "From", Vector2.new(bx, y))
+					safeSetProp(v.hpBack, "To", Vector2.new(bx, y + h))
 
-					v.hpFront.From = Vector2.new(bx, y + h)
-					v.hpFront.To = Vector2.new(bx, y + h * (1 - hpPct))
-					v.hpFront.Color = hpColor
+					safeSetProp(v.hpFront, "From", Vector2.new(bx, y + h))
+					safeSetProp(v.hpFront, "To", Vector2.new(bx, y + h * (1 - hpPct)))
+					safeSetProp(v.hpFront, "Color", hpColor)
 
-					v.label.Text = infoStr
-					v.label.Position = Vector2.new(x + w * 0.5, math.max(4, y - 18))
+					safeSetProp(v.label, "Text", infoStr)
+					safeSetProp(v.label, "Position", Vector2.new(x + w * 0.5, math.max(4, y - 18)))
 				else
 					for i = 1, 8 do
-						v.cornerLines[i].Visible = false
+						safeSetProp(v.cornerLines[i], "Visible", false)
 					end
 				end
 
 				if state.SnapLines then
-					v.snapLine.From = bottomCenter
-					v.snapLine.To = Vector2.new(x + w * 0.5, y + h)
-					v.snapLine.Visible = true
+					safeSetProp(v.snapLine, "From", bottomCenter)
+					safeSetProp(v.snapLine, "To", Vector2.new(x + w * 0.5, y + h))
+					safeSetProp(v.snapLine, "Visible", true)
 				else
-					v.snapLine.Visible = false
+					safeSetProp(v.snapLine, "Visible", false)
 				end
 			else
 				v.box.Visible = state.BoxEsp
@@ -1170,9 +1257,9 @@ local function updateAim(enemies, cam, dt)
 	end
 
 	if fovCircle then
-		fovCircle.Position = center
-		fovCircle.Radius = state.FovRadius
-		fovCircle.Visible = true
+		safeSetProp(fovCircle, "Position", center)
+		safeSetProp(fovCircle, "Radius", state.FovRadius)
+		safeSetProp(fovCircle, "Visible", true)
 	elseif fovUiRing then
 		local diam = state.FovRadius * 2
 		fovUiRing.Position = UDim2.fromOffset(center.X, center.Y)
@@ -1193,8 +1280,10 @@ local function updateAim(enemies, cam, dt)
 			if onScreen and sp.Z > 0 then
 				local dPx = (Vector2.new(sp.X, sp.Y) - center).Magnitude
 				if dPx <= closestPx then
-					closestPx = dPx
-					chosenPos = predictedPt
+					if hasClearLineOfSight(cam.CFrame.Position, predictedPt, model, enemies) then
+						closestPx = dPx
+						chosenPos = predictedPt
+					end
 				end
 			end
 		end
